@@ -24,13 +24,82 @@ fn link_framework(framework: &str) {
     println!("cargo:rustc-link-lib=framework={framework}");
 }
 
+fn copy_dir_no_git(src: &Path, dst: &Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(dst)?;
+    for entry in std::fs::read_dir(src)? {
+        let entry = entry?;
+        let name = entry.file_name();
+        if name == ".git" {
+            continue;
+        }
+        let src_path = entry.path();
+        let dst_path = dst.join(&name);
+        let file_type = entry.file_type()?;
+        if file_type.is_dir() {
+            copy_dir_no_git(&src_path, &dst_path)?;
+        } else if file_type.is_file() {
+            std::fs::copy(&src_path, &dst_path)?;
+        } else if file_type.is_symlink() {
+            #[cfg(unix)]
+            std::os::unix::fs::symlink(std::fs::read_link(&src_path)?, &dst_path)?;
+        }
+    }
+    Ok(())
+}
+
+fn stage_n72_openal_src(
+    package_root: &Path,
+    upstream_src: &Path,
+    out_base: &Path,
+) -> std::path::PathBuf {
+    let patch_path = package_root.join("n72-direct-stereo.patch");
+    let patch_bytes = std::fs::read(&patch_path).expect("failed to read n72-direct-stereo.patch");
+    let staged_dir = out_base.join("openal-soft-src");
+    let stamp_path = out_base.join("openal-soft-src.patch-stamp");
+    if staged_dir.is_dir()
+        && std::fs::read(&stamp_path).ok().as_deref() == Some(patch_bytes.as_slice())
+    {
+        return staged_dir;
+    }
+    let _ = std::fs::remove_dir_all(&staged_dir);
+    copy_dir_no_git(upstream_src, &staged_dir).expect("failed to copy vendor/openal-soft");
+    let status = std::process::Command::new("/usr/bin/patch")
+        .args(["-p1", "-i"])
+        .arg(&patch_path)
+        .current_dir(&staged_dir)
+        .status()
+        .expect("failed to run /usr/bin/patch");
+    assert!(status.success(), "n72-direct-stereo.patch failed to apply");
+    std::fs::write(&stamp_path, &patch_bytes).expect("failed to write patch stamp");
+    staged_dir
+}
+
 fn main() {
     let os = env::var("CARGO_CFG_TARGET_OS").expect("CARGO_CFG_TARGET_OS was not set");
     if cfg!(feature = "static") {
         let package_root = Path::new(env!("CARGO_MANIFEST_DIR"));
         let workspace_root = package_root.join("../../..");
 
-        let mut build = cmake::Config::new(workspace_root.join("vendor/openal-soft"));
+        // n72 fork (iPod touch 2G, Alpine): cross-built against the sysroot,
+        // with ALSA as the only backend (loaded at run time, so nothing to
+        // link). Alpine's own libopenal is built -Os with libstdc++'s
+        // assertions on, which leaves a bounds-checked call per sample in
+        // the mixer's and the resamplers' inner loops; this build takes the
+        // profile's optimisation level (CMake's Release type would make it
+        // -O3 whatever the profile says).
+        let n72 = os.eq_ignore_ascii_case("linux")
+            && env::var("CARGO_CFG_TARGET_ARCH").is_ok_and(|a| a == "arm");
+        println!("cargo:rerun-if-changed=n72-direct-stereo.patch");
+        let openal_src = if n72 {
+            stage_n72_openal_src(
+                package_root,
+                &workspace_root.join("vendor/openal-soft"),
+                Path::new(&env::var("OUT_DIR").unwrap()),
+            )
+        } else {
+            workspace_root.join("vendor/openal-soft")
+        };
+        let mut build = cmake::Config::new(openal_src);
 
         // Prevent any out dir re-use for Android. For some reason, this causes
         // weird linker errors when cross-compiling on macOS.
@@ -48,15 +117,6 @@ fn main() {
         build.define("ALSOFT_NO_CONFIG_UTIL", "ON");
         build.define("ALSOFT_EXAMPLES", "OFF");
 
-        // n72 fork (iPod touch 2G, Alpine): cross-built against the sysroot,
-        // with ALSA as the only backend (loaded at run time, so nothing to
-        // link). Alpine's own libopenal is built -Os with libstdc++'s
-        // assertions on, which leaves a bounds-checked call per sample in
-        // the mixer's and the resamplers' inner loops; this build takes the
-        // profile's optimisation level (CMake's Release type would make it
-        // -O3 whatever the profile says).
-        let n72 = os.eq_ignore_ascii_case("linux")
-            && env::var("CARGO_CFG_TARGET_ARCH").is_ok_and(|a| a == "arm");
         if n72 {
             if let Ok(sysroot) = env::var("N72_SYSROOT") {
                 build.define("CMAKE_SYSROOT", &sysroot);

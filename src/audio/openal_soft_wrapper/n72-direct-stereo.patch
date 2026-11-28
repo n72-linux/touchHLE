@@ -1,0 +1,100 @@
+--- a/alc/alc.cpp
++++ b/alc/alc.cpp
+@@ -1902,6 +1902,7 @@ ALCenum UpdateDeviceParams(ALCdevice *device, const ALCint *attrList)
+     std::fill(std::begin(device->HrtfAccumData), std::end(device->HrtfAccumData), float2{});
+ 
+     device->Dry.AmbiMap.fill(BFChannelConfig{});
++    device->Dry.DirectStereo = false;
+     device->Dry.Buffer = {};
+     std::fill(std::begin(device->NumChannelsPerOrder), std::end(device->NumChannelsPerOrder), 0u);
+     device->RealOut.RemixMap = {};
+--- a/alc/panning.cpp
++++ b/alc/panning.cpp
+@@ -931,6 +931,45 @@ void InitUhjPanning(ALCdevice *device)
+     AllocChannels(device, count, device->channelsFromFmt());
+ }
+ 
++void InitDirectStereoPanning(ALCdevice *device)
++{
++    const uint lidx{device->channelIdxByName(FrontLeft)};
++    const uint ridx{device->channelIdxByName(FrontRight)};
++    if(lidx >= 2u || ridx >= 2u)
++    {
++        InitPanning(device);
++        device->PostProcess = &ALCdevice::ProcessAmbiDec;
++        return;
++    }
++
++    static constexpr size_t ambicount{3};
++    const auto acnmap = AmbiIndex::FromACN2D().data();
++    const auto ordermap = AmbiIndex::OrderFrom2DChannel().data();
++    auto&& coeffscale = GetAmbiScales(StereoConfig.mScaling);
++
++    for(size_t k{0};k < ambicount;++k)
++    {
++        const uint8_t acn{acnmap[k]};
++        device->Dry.AmbiMap[k] = BFChannelConfig{1.0f/coeffscale[acn], acn};
++    }
++    for(size_t i{0};i < StereoConfig.mChannels.size();++i)
++    {
++        const uint idx{device->channelIdxByName(StereoConfig.mChannels[i])};
++        for(size_t k{0};k < ambicount;++k)
++        {
++            const uint8_t acn{acnmap[k]};
++            device->Dry.StereoCoeffs[idx][k] =
++                (StereoConfig.mCoeffs[i][k] * StereoConfig.mOrderGain[ordermap[k]])
++                / coeffscale[acn];
++        }
++    }
++
++    device->mAmbiOrder = StereoConfig.mOrder;
++    device->m2DMixing = !StereoConfig.mIs3D;
++    device->Dry.DirectStereo = true;
++    AllocChannels(device, 2, 0);
++}
++
+ } // namespace
+ 
+ void aluInitRenderer(ALCdevice *device, int hrtf_id, al::optional<StereoEncoding> stereomode)
+@@ -1131,8 +1170,7 @@ void aluInitRenderer(ALCdevice *device, int hrtf_id, al::optional<StereoEncoding
+     }
+ 
+     TRACE("Stereo rendering\n");
+-    InitPanning(device);
+-    device->PostProcess = &ALCdevice::ProcessAmbiDec;
++    InitDirectStereoPanning(device);
+ }
+ 
+ 
+--- a/core/device.h
++++ b/core/device.h
+@@ -106,6 +106,8 @@ struct BFChannelConfig {
+ struct MixParams {
+     /* Coefficient channel mapping for mixing to the buffer. */
+     std::array<BFChannelConfig,MaxAmbiChannels> AmbiMap{};
++    bool DirectStereo{false};
++    std::array<std::array<float, 3>, 2> StereoCoeffs{};
+ 
+     al::span<FloatBufferLine> Buffer;
+ 
+--- a/core/mixer.cpp
++++ b/core/mixer.cpp
+@@ -85,6 +85,18 @@ std::array<float,MaxAmbiChannels> CalcAmbiCoeffs(const float y, const float z,
+ void ComputePanGains(const MixParams *mix, const float*RESTRICT coeffs, const float ingain,
+     const al::span<float,MaxAmbiChannels> gains)
+ {
++    if(mix->DirectStereo)
++    {
++        const float c0{coeffs[mix->AmbiMap[0].Index]};
++        const float c1{coeffs[mix->AmbiMap[1].Index]};
++        const float c2{coeffs[mix->AmbiMap[2].Index]};
++        gains[0] = (mix->StereoCoeffs[0][0]*c0 + mix->StereoCoeffs[0][1]*c1
++            + mix->StereoCoeffs[0][2]*c2) * ingain;
++        gains[1] = (mix->StereoCoeffs[1][0]*c0 + mix->StereoCoeffs[1][1]*c1
++            + mix->StereoCoeffs[1][2]*c2) * ingain;
++        std::fill(gains.begin()+2, gains.end(), 0.0f);
++        return;
++    }
+     auto ambimap = mix->AmbiMap.cbegin();
+ 
+     auto iter = std::transform(ambimap, ambimap+mix->Buffer.size(), gains.begin(),
