@@ -28,7 +28,11 @@ if [ "${N72_CC:-clang}" = gcc ]; then
 else
 	export CC_arm_unknown_linux_musleabihf="$N72_HLE/n72/armhf-cc"
 	export CXX_arm_unknown_linux_musleabihf="$N72_HLE/n72/armhf-c++"
-	export AR_arm_unknown_linux_musleabihf=/opt/homebrew/opt/llvm/bin/llvm-ar
+	if [ -x /opt/homebrew/opt/llvm/bin/llvm-ar ]; then
+		export AR_arm_unknown_linux_musleabihf=/opt/homebrew/opt/llvm/bin/llvm-ar
+	else
+		export AR_arm_unknown_linux_musleabihf="$(command -v llvm-ar)"
+	fi
 	export CARGO_TARGET_ARM_UNKNOWN_LINUX_MUSLEABIHF_LINKER="$N72_HLE/n72/pgo/link-cc"
 	export CFLAGS_arm_unknown_linux_musleabihf="-flto"
 	export CXXFLAGS_arm_unknown_linux_musleabihf="-flto"

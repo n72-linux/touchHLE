@@ -1,0 +1,18 @@
+#!/bin/sh
+# Regenerate n72-ui launcher tiles & icons for iOS apps under $N72_TOUCHHLE_DIR.
+DIR=${N72_TOUCHHLE_DIR:-/root/n72hle-test}
+[ -d "$DIR/touchHLE_apps" ] || exit 0
+cd "$DIR" || exit 1
+BIN=
+if [ -n "${N72_TOUCHHLE_BIN:-}" ] && [ -x "$N72_TOUCHHLE_BIN" ]; then
+	BIN="$N72_TOUCHHLE_BIN"
+elif [ -x /usr/bin/touchHLE ]; then
+	BIN=/usr/bin/touchHLE
+elif [ -x "$DIR/touchHLE" ]; then
+	BIN="$DIR/touchHLE"
+fi
+[ -n "$BIN" ] || exit 127
+if [ -z "${TOUCHHLE_RESOURCES_DIR:-}" ] && [ -d /usr/share/touchhle/touchHLE_dylibs ]; then
+	export TOUCHHLE_RESOURCES_DIR=/usr/share/touchhle
+fi
+exec "$BIN" --n72-tiles=/usr/share/n72-ui/apps:/usr/share/n72-ui/icons

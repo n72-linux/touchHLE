@@ -12,7 +12,92 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Syntax check n72 build scripts & audit PII
+      - name: Syntax check n72 build scripts
         run: |
-          sh -n n72/armhf-cc
+          sh -n n72/armhf-cc n72/n72-touchhle n72/n72-ios-tiles
           bash -n n72/pgo/build.sh
+
+  build-apk:
+    needs: check-n72-tooling
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: touchHLE
+          submodules: recursive
+      - uses: actions/checkout@v4
+        with:
+          repository: n72-linux/n72-alpine
+          ref: main
+          path: n72-alpine
+
+      - name: Determine package version
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            echo "PKG_VER=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+          else
+            echo "PKG_VER=0.0.0" >> "$GITHUB_ENV"
+          fi
+
+      - name: Install Rust target & clang/lld/cmake/ninja
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang lld llvm cmake ninja-build pkg-config openssl
+          rustup target add arm-unknown-linux-musleabihf
+
+      - name: Populate Alpine armhf sysroot
+        run: |
+          docker run --rm -v "$PWD:/work" alpine:3.24 sh -e -c '
+            cd /work
+            sh n72-alpine/toolchain/ci-sysroot.sh sdl2-dev alsa-lib-dev
+          '
+
+      - name: Build touchHLE (arm-unknown-linux-musleabihf, cpu-native, openal-static)
+        run: |
+          cd touchHLE
+          N72_CC=clang N72_SYSROOT="$PWD/../build/alpine/sysroot-armhf" bash -e -c '
+            . n72/env.sh
+            cargo build --release --target arm-unknown-linux-musleabihf \
+              --no-default-features --features cpu-native,openal-static
+          '
+          llvm-strip target/arm-unknown-linux-musleabihf/release/touchHLE
+          ls -lh target/arm-unknown-linux-musleabihf/release/touchHLE
+
+      - name: Pack n72-touchhle APK
+        env:
+          N72_APK_KEY_PEM: ${{ secrets.APK_SIGN_KEY }}
+        run: |
+          KEYTMP=$(mktemp -d)
+          chmod 755 "$KEYTMP"
+          if [ -n "$N72_APK_KEY_PEM" ]; then
+            printf '%s\n' "$N72_APK_KEY_PEM" > "$KEYTMP/n72-apk-key.rsa"
+          else
+            openssl genrsa -out "$KEYTMP/n72-apk-key.rsa" 2048 2>/dev/null
+          fi
+          chmod 644 "$KEYTMP/n72-apk-key.rsa"
+
+          docker run --rm \
+            -v "$PWD:/work" \
+            -v "$KEYTMP:/key:ro" \
+            -e N72_PKG_VER="${PKG_VER}" \
+            alpine:3.24 sh -e -c '
+              apk add --no-cache bash openssl findutils
+              cd /work
+              N72_APK_KEY=/key/n72-apk-key.rsa bash n72-alpine/build.sh package n72-touchhle "${N72_PKG_VER}"
+            '
+          rm -rf "$KEYTMP"
+          ls -lh build/alpine/repo/armhf/n72-touchhle-*.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: n72-touchhle-apk
+          path: build/alpine/repo/armhf/n72-touchhle-*.apk
+
+  publish-apk:
+    if: startsWith(github.ref, 'refs/tags/v') && vars.ENABLE_APK_PUBLISH == 'true'
+    needs: build-apk
+    uses: n72-linux/.github/.github/workflows/publish-apk.yml@main
+    with:
+      package_name: n72-touchhle
+      artifact_name: n72-touchhle-apk
+    secrets: inherit

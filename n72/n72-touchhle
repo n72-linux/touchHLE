@@ -1,14 +1,37 @@
 #!/bin/sh
 # n72-touchhle APP: an iPhone OS app (.app or .ipa) in the native touchHLE
-# fork, as the launcher starts it. Log: /root/n72hle-test/<app>.log
-# Installed as /usr/bin/n72-touchhle (by hand; no package owns it).
+# fork, as the launcher starts it. Log: <DIR>/<app>.log
 # --print-fps writes the frame rate to the log once a second.
-cd /root/n72hle-test || exit 1
-log=/root/n72hle-test/$(basename "${1%.*}").log
+DIR=${N72_TOUCHHLE_DIR:-/root/n72hle-test}
+mkdir -p "$DIR/touchHLE_apps" "$DIR/touchHLE_sandbox" || exit 1
+cd "$DIR" || exit 1
+base=$(basename "${1%.*}")
+log="$DIR/$base.log"
 # Optional per-app environment (debug switches for one game), sourced if it
-# exists: /root/n72hle-test/<app>.env with "export NAME=value" lines.
-env=/root/n72hle-test/$(basename "${1%.*}").env
+# exists: <DIR>/<app>.env with "export NAME=value" lines.
+env="$DIR/$base.env"
 [ -f "$env" ] && . "$env"
+BIN=
+if [ -n "${N72_TOUCHHLE_BIN:-}" ] && [ -x "$N72_TOUCHHLE_BIN" ]; then
+	BIN="$N72_TOUCHHLE_BIN"
+elif [ -x /usr/bin/touchHLE ]; then
+	BIN=/usr/bin/touchHLE
+elif [ -x "$DIR/touchHLE" ]; then
+	BIN="$DIR/touchHLE"
+fi
+[ -n "$BIN" ] || { echo "n72-touchhle: touchHLE binary not found" >&2; exit 127; }
+if [ -z "${ALSOFT_CONF:-}" ]; then
+	if [ -f /usr/share/touchhle/alsoft.conf ]; then
+		export ALSOFT_CONF=/usr/share/touchhle/alsoft.conf
+	elif [ -f "$DIR/alsoft.conf" ]; then
+		export ALSOFT_CONF="$DIR/alsoft.conf"
+	fi
+fi
+if [ -z "${TOUCHHLE_RESOURCES_DIR:-}" ] && [ -d /usr/share/touchhle/touchHLE_dylibs ]; then
+	export TOUCHHLE_RESOURCES_DIR=/usr/share/touchhle
+fi
 echo "=== start $(date) $1${N72_ENV_NOTE:+ [$N72_ENV_NOTE]}" >> "$log"
-SDL_VIDEODRIVER=kmsdrm RUST_BACKTRACE=1 ./touchHLE "$1" --print-fps >> "$log" 2>&1
-echo "=== exit $? $(date)" >> "$log"
+SDL_VIDEODRIVER=kmsdrm RUST_BACKTRACE=1 "$BIN" "$1" --print-fps >> "$log" 2>&1
+rc=$?
+echo "=== exit $rc $(date)" >> "$log"
+exit "$rc"

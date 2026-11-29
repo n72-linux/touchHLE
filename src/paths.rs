@@ -70,10 +70,18 @@ impl ResourceFile {
             // On other OSes, resources are accessed as ordinary files.
             #[cfg(not(target_os = "android"))]
             file: {
-                let base_path = get_macos_bundled_resources_path();
-                // When not in a bundle, look in the current directory.
-                let path = base_path.as_deref().unwrap_or(Path::new(".")).join(path);
-                std::fs::File::open(path).map_err(|e| e.to_string())?
+                if let Some(base_path) = get_macos_bundled_resources_path() {
+                    std::fs::File::open(base_path.join(path)).map_err(|e| e.to_string())?
+                } else if let Some(res_dir) = std::env::var_os("TOUCHHLE_RESOURCES_DIR") {
+                    let candidate = PathBuf::from(res_dir).join(path);
+                    std::fs::File::open(&candidate)
+                        .or_else(|_| std::fs::File::open(Path::new(".").join(path)))
+                        .map_err(|e| e.to_string())?
+                } else {
+                    std::fs::File::open(Path::new(".").join(path))
+                        .or_else(|_| std::fs::File::open(Path::new("/usr/share/touchhle").join(path)))
+                        .map_err(|e| e.to_string())?
+                }
             },
         })
     }
