@@ -34,7 +34,7 @@ The instrumented binary writes its counters every 256 frames
 (cfg n72_pgo_gen in EAGLContext's presentRenderbuffer), since test runs end
 with a kill:
 
-  LLVM_PROFILE_FILE=/root/n72hle-test/pgo/th-%p.profraw ./touchHLE.gen ...
+  LLVM_PROFILE_FILE=/root/touchhle/pgo/th-%p.profraw ./touchHLE.gen ...
   llvm-profdata merge -o n72/pgo/touchHLE.profdata th-*.profraw
 
 link-cc is the linker for these builds: the crate's cdylib (only Android

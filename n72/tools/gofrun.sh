@@ -4,7 +4,7 @@
 # TAPS="secs:x,y secs:x,y ..." (seconds after the start, panel pixels) are sent through n72-tapd.
 # The caller restores the brightness and restarts n72-ui (gofend.sh).
 b=$1; n=$2; t=$3; shift 3
-cd /root/n72hle-test || exit 1
+cd /root/touchhle || exit 1
 for p in /proc/[0-9]*; do
 	case "$(cat $p/comm 2>/dev/null)" in
 	touchHLE*|retroarch|n72-player|netsurf*) echo "busy: $p $(cat $p/comm)"; exit 1;;

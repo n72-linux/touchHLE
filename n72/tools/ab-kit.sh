@@ -1,7 +1,7 @@
 #!/bin/sh
 # ab-kit.sh KIT NAME=HLE,LIB[,VAR=value...] ...: a kit of variants for gofab.sh, packed for the iPod.
-#   HLE  installed (/root/n72hle-test/touchHLE as it is on the device), a device path (/...
-#        on the iPod, e.g. /root/n72hle-test/touchHLE.c1c8834), or a Mac file (an ab-build.sh output;
+#   HLE  installed (/usr/bin/touchHLE as it is on the device), a device path (/...
+#        on the iPod, e.g. /root/touchhle/touchHLE.c1c8834), or a Mac file (an ab-build.sh output;
 #        use one for PROF=1 runs: only then are the profile's touchHLE names certain)
 #   LIB  installed (/usr/lib), or a Mac directory or libn72gles.so.1 (an ab-build.sh output)
 # Example:
@@ -24,7 +24,7 @@ for spec; do
 	hle=${rest%%,*}; rest=${rest#*,}
 	lib=${rest%%,*}; env=; [ "$rest" = "$lib" ] || env=$(echo "${rest#*,}" | tr ',' ' ')
 	case $hle in
-	installed) dh=/root/n72hle-test/touchHLE; mh=installed ;;
+	installed) dh=/usr/bin/touchHLE; mh=installed ;;
 	/root/*|/usr/*) dh=$hle; mh=device ;;
 	*) f=$hle; [ -f "$f" ] || f=$W/$hle; [ -d "$f" ] && f=$f/touchHLE; [ -f "$f" ] || { echo "$name: no $hle"; exit 1; }
 	   mh=$(cd "$(dirname "$f")" && pwd)/touchHLE

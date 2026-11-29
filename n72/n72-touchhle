@@ -2,7 +2,7 @@
 # n72-touchhle APP: an iPhone OS app (.app or .ipa) in the native touchHLE
 # fork, as the launcher starts it. Log: <DIR>/<app>.log
 # --print-fps writes the frame rate to the log once a second.
-DIR=${N72_TOUCHHLE_DIR:-/root/n72hle-test}
+DIR=${N72_TOUCHHLE_DIR:-/root/touchhle}
 mkdir -p "$DIR/touchHLE_apps" "$DIR/touchHLE_sandbox" || exit 1
 cd "$DIR" || exit 1
 base=$(basename "${1%.*}")

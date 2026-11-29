@@ -2,7 +2,7 @@
 # gofab.sh ROUTE ROUNDS VARIANTS [NAME...]: Galaxy on Fire A/B runs on the iPod.
 #
 # VARIANTS is a file of lines "name binary libdir [VAR=value ...]" (# comments):
-#   binary  a touchHLE binary (relative to /root/n72hle-test, or absolute)
+#   binary  a touchHLE binary (relative to /root/touchhle, or absolute)
 #   libdir  a directory with libn72gles.so.1 and its libEGL/libGLESv1_CM/libgbm
 #           links, or - for the installed /usr/lib one
 # NAMEs pick some of the variants (default all). Every round runs each variant once, the order
@@ -28,7 +28,7 @@
 R=$1; N=$2; V=$3
 [ -n "$R" ] && [ -n "$N" ] && [ -f "$V" ] || { sed -n '2,24p' "$0"; exit 2; }
 shift 3
-H=/root/n72hle-test
+H=/root/touchhle
 APP=touchHLE_apps/GalaxyOnFire.app
 case $R in
 menu)   TAPS="20:156,240"; W0=30; W1=50 ;;

@@ -73,15 +73,15 @@ to about 22.
 
 Copy the app into the touchHLE apps folder and give it a movie:
 
-    scp -r OUT_DIR/N72MediaTest.app root@IPOD:/root/n72hle-test/touchHLE_apps/
-    ssh root@IPOD 'cd /root/n72hle-test/touchHLE_apps &&
+    scp -r OUT_DIR/N72MediaTest.app root@IPOD:/root/touchhle/touchHLE_apps/
+    ssh root@IPOD 'cd /root/touchhle/touchHLE_apps &&
       cp Spore.app/Data/Movies/Cut1.mov N72MediaTest.app/Cut1.mov'
-    ssh root@IPOD 'cd /root/n72hle-test && ./touchHLE touchHLE_apps/N72MediaTest.app'
+    ssh root@IPOD 'cd /root/touchhle && ./touchHLE touchHLE_apps/N72MediaTest.app'
 
 For the audio test:
 
-    scp OUT_DIR/media/* root@IPOD:/root/n72hle-test/touchHLE_apps/N72MediaTest.app/
-    scp OUT_DIR/test-audio.txt root@IPOD:/root/n72hle-test/touchHLE_apps/N72MediaTest.app/test.txt
+    scp OUT_DIR/media/* root@IPOD:/root/touchhle/touchHLE_apps/N72MediaTest.app/
+    scp OUT_DIR/test-audio.txt root@IPOD:/root/touchhle/touchHLE_apps/N72MediaTest.app/test.txt
 
 To go back to the movie test, copy `test-movie.txt` over `test.txt` the
 same way. To change the steps, edit `N72MediaTest.app/test.txt` on the device. The

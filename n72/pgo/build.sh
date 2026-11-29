@@ -28,7 +28,7 @@ base) ;;
 o2)	OPT=2 ;;
 gen)	OPT=2
 	export RUSTC_BOOTSTRAP=1	# -Z no-profiler-runtime: rustup ships no profiler_builtins for this target
-	R="$R -C profile-generate=/root/n72hle-test/pgo -Z no-profiler-runtime --cfg n72_pgo_gen -C link-arg=-Wl,-u,__llvm_profile_runtime -C link-arg=$RT"
+	R="$R -C profile-generate=/root/touchhle/pgo -Z no-profiler-runtime --cfg n72_pgo_gen -C link-arg=-Wl,-u,__llvm_profile_runtime -C link-arg=$RT"
 	# clang links its profile runtime from its resource directory, which has none for this target
 	# (CMake's compiler checks link): a copy of that directory with ours in it
 	RD=$H/target/n72-var/resource-dir; CRD=$(/opt/homebrew/opt/llvm/bin/clang -print-resource-dir)
